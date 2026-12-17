@@ -18,10 +18,7 @@ from PyQt5.QtWidgets import (
     QMessageBox,
     QInputDialog,
 )
-import provider, sources, fontsearch, fontzip
-from PyQt5.QtCore import QUrl
-from PyQt5.QtGui import QDesktopServices
-from PyQt5.QtWidgets import QListWidget, QListWidgetItem, QPlainTextEdit
+import provider, sources, fontsearch, dafont
 from PyQt5.QtCore import QTimer, QStringListModel
 from PyQt5.QtWidgets import QCompleter, QLineEdit
 from PyQt5.QtCore import QSettings
@@ -118,11 +115,7 @@ class Window(QWidget):
         self.delay.setSingleShot(True)
         self.delay.timeout.connect(self.suggest)
         self.search.textChanged.connect(self.typing)
-        search_row = bar()
-        search_row.addWidget(self.search, 1)
-        self.dafont = button(search_row, "Search DaFont", self.search_dafont)
-        self.dafont.setToolTip("Search DaFont in your browser using the typed name or selected row")
-        button(search_row, "Import font ZIP", self.import_zip)
+        layout.addWidget(self.search)
         self.file_strip = QWidget()
         strip = QHBoxLayout(self.file_strip)
         strip.setContentsMargins(0, 0, 0, 0)
@@ -147,8 +140,9 @@ class Window(QWidget):
         )
         self.settings = QSettings("CRAN", "Find-a-Font")
         self.folder_path = self.settings.value("fontFolder", "")
-        self.enabled = [src for src in sources.ALL if self.settings.value("use/" + src, True, type=bool)]
-        self.dafont.setVisible(self.settings.value("dafont", True, type=bool))
+        self.enabled = [src for src in sources.ALL if self.settings.value(
+            "use/" + src, self.settings.value("dafont", True, type=bool) if src == dafont.SOURCE else True, type=bool
+        )]
         self.table = QTableWidget(0, 4)
         layout.addWidget(self.table, 1)
         self.table.setHorizontalHeaderLabels(
@@ -184,7 +178,7 @@ class Window(QWidget):
         self.credit.setOpenExternalLinks(True)
         footer.addWidget(self.credit)
         footer.addStretch()
-        footer.addWidget(QLabel("v0.10  ·  merry-christmas-mom!"))
+        footer.addWidget(QLabel("v0.11  ·  merry-christmas-mom!"))
         self.setStyleSheet("""
   QWidget {background:#12151c;color:#d8dce6;font:14px "Segoe UI","DejaVu Sans"}
   QLineEdit {padding:10px 14px;border:1px solid #536274;border-radius:7px;background:#191e28;color:#fafaff;font-size:15px}
@@ -333,96 +327,6 @@ class Window(QWidget):
         if p:
             self.start([p])
 
-    def search_dafont(self):
-        term = self.search.text().strip()
-        row = self.table.currentRow()
-        if not term and 0 <= row < len(self.names):
-            term = fontzip.family_name(self.names[row])
-        query, ok = QInputDialog.getText(
-            self, "Search DaFont", "Font name to send to DaFont in your browser:", text=term
-        )
-        if not ok or not query.strip():
-            return
-        try:
-            url = fontzip.search_url(query)
-        except ValueError as exc:
-            return self.message("Search DaFont", str(exc))
-        if not QDesktopServices.openUrl(QUrl.fromEncoded(url.encode("ascii"))):
-            return self.message("Search DaFont", "Could not open the browser.")
-        self.hint.setText("Check the author’s terms, then use Import font ZIP to open your download.")
-
-    def import_zip(self):
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Choose a trusted font download", str(Path.home() / "Downloads"), "Font ZIP (*.zip)"
-        )
-        if path:
-            self.work("Reading font files and license notes…",
-                      lambda: (*fontzip.read_archive(path), inventory()), self.review_zip)
-
-    def review_zip(self, result):
-        fonts, notes, installed = result
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Review downloaded fonts")
-        dialog.resize(700, 540)
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel("Choose fonts to install from this ZIP"))
-        choices = QListWidget()
-        choices.setStyleSheet("QListWidget::item {padding:7px} QListWidget::indicator:unchecked {background:#283546;border:2px solid #c0d4ea;width:16px;height:16px}")
-        for filename, (ps, _, aliases) in fonts:
-            exists = bool(aliases & installed)
-            item = QListWidgetItem(ps + "    ·    " + filename + ("    ·    Already installed" if exists else ""))
-            if exists:
-                item.setFlags(Qt.NoItemFlags)
-            else:
-                item.setCheckState(Qt.Unchecked)
-            choices.addItem(item)
-        layout.addWidget(choices)
-        notice = QLabel("Read the author’s terms. Personal-use-only fonts require separate permission for commercial signs.")
-        notice.setWordWrap(True)
-        layout.addWidget(notice)
-        text = QPlainTextEdit()
-        text.setReadOnly(True)
-        text.setPlainText(notes)
-        layout.addWidget(text)
-        allowed = QCheckBox("I trust this download and have permission for my intended use.")
-        layout.addWidget(allowed)
-        actions = QDialogButtonBox(QDialogButtonBox.Cancel)
-        install = actions.addButton("Install selected", QDialogButtonBox.AcceptRole)
-        install.setEnabled(False)
-        def selected():
-            return [data for i, (_, data) in enumerate(fonts)
-                    if choices.item(i).checkState() == Qt.Checked]
-        def update():
-            install.setEnabled(allowed.isChecked() and bool(selected()))
-        choices.itemChanged.connect(update)
-        allowed.toggled.connect(update)
-        actions.accepted.connect(dialog.accept)
-        actions.rejected.connect(dialog.reject)
-        layout.addWidget(actions)
-        approved = selected() if dialog.exec_() else []
-        dialog.deleteLater()
-        if not approved:
-            return
-        if len(approved) > 30:
-            return self.message("Install", "Choose up to 30 fonts at a time.")
-        if not self.message("Approve installation", "Install for your Windows account?\n\n" +
-                            "\n".join(data[0] for data in approved), True):
-            return
-        def run():
-            local = inventory()
-            log = []
-            for data in approved:
-                try:
-                    provider.install(data, local)
-                    log.append(data[0] + " — installed")
-                except Exception as exc:
-                    log.append(data[0] + " — " + str(exc))
-            return log
-        def done(log):
-            self.message("Installation results", "\n".join(log) + "\n\nReopen design apps to refresh fonts.")
-            self.refresh_results()
-        self.work("Installing approved fonts…", run, done)
-
     def configure(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Font source settings")
@@ -450,16 +354,11 @@ class Window(QWidget):
         clear.clicked.connect(path.clear)
         layout.addWidget(clear)
         layout.addWidget(QLabel("Double-click a source in the results to change it."))
-        web = QCheckBox("Show DaFont browser search (manual download)")
-        web.setChecked(not self.dafont.isHidden())
-        layout.addWidget(web)
         actions = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         actions.accepted.connect(dialog.accept)
         actions.rejected.connect(dialog.reject)
         layout.addWidget(actions)
         if dialog.exec_():
-            self.settings.setValue("dafont", web.isChecked())
-            self.dafont.setVisible(web.isChecked())
             self.enabled = [src for src, box in checks.items() if box.isChecked()]
             self.folder_path = path.text()
             self.settings.setValue("fontFolder", self.folder_path)
@@ -658,12 +557,44 @@ class Window(QWidget):
             return self.message("Install", "Check at least one font.")
         if len(names) > 30:
             return self.message("Install", "Select up to 30 fonts per batch.")
-        if not self.message(
-            "Approve installation",
-            "Install the following fonts from the listed sources for your Windows account? Variable files can include additional weights.\n\n"
-            + "\n".join(n + " — " + self.cache[key(n)][0][0] + (" · " + self.cache[key(n)][0][3] if self.cache[key(n)][0][0] == sources.LOCAL else "") for n in names),
-            True,
-        ):
+        entries = {n: self.cache[key(n)][0] for n in names}
+        if any(entry[0] == dafont.SOURCE for entry in entries.values()):
+            self.work("Verifying selected DaFont files and reading license notes…",
+                      lambda: self.prepare_fonts(entries),
+                      lambda result: self.confirm_fonts(entries, result))
+        else:
+            self.confirm_fonts(entries, ({}, {}, []))
+
+    @staticmethod
+    def prepare_fonts(entries):
+        verified, terms, errors = {}, {}, []
+        for name, entry in entries.items():
+            if entry[0] != dafont.SOURCE:
+                continue
+            try:
+                data, notes = dafont.resolve(name, entry)
+                verified[name] = data
+                terms[entry[1]] = notes
+            except Exception as exc:
+                errors.append(f"{name} — {exc}")
+        return verified, terms, errors
+
+    def confirm_fonts(self, entries, result):
+        verified, terms, errors = result
+        names = [n for n, entry in entries.items() if entry[0] != dafont.SOURCE or n in verified]
+        if not names:
+            return self.message("No verified fonts", "\n".join(errors))
+        summary = "Install for your Windows account? Variable fonts can include extra weights.\n\n"
+        summary += "\n".join(n + " — " + entries[n][0] +
+            (" · " + entries[n][3] if entries[n][0] == sources.LOCAL else "") for n in names)
+        if errors:
+            summary += "\n\nSkipped — no verified file:\n" + "\n".join(errors)
+        if terms:
+            summary += "\n\nOnly install fonts licensed for your intended use. Personal use excludes client signs."
+            details = "\n\n".join(name + "\n" + text for name, text in terms.items())
+        else:
+            details = ""
+        if not self.approve_fonts(summary, details):
             return
 
         def run():
@@ -671,7 +602,7 @@ class Window(QWidget):
             log = []
             for n in names:
                 try:
-                    data = sources.acquire(n, self.cache[key(n)][0])
+                    data = verified[n] if n in verified else sources.acquire(n, entries[n])
                     provider.install(data, local)
                     log.append(n + " — installed")
                 except Exception as e:
@@ -686,6 +617,32 @@ class Window(QWidget):
             self.refresh_results()
 
         self.work("Checking and installing approved fonts…", run, done)
+
+    def approve_fonts(self, summary, details):
+        from PyQt5.QtWidgets import QPlainTextEdit
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Approve installation")
+        dialog.resize(660, 480 if details else 300)
+        layout = QVBoxLayout(dialog)
+        for body in (summary, details):
+            if not body:
+                continue
+            if body is details:
+                layout.addWidget(QLabel("DaFont · Author notes and license files"))
+            view = QPlainTextEdit()
+            view.setReadOnly(True)
+            view.setPlainText(body)
+            layout.addWidget(view)
+        actions = QDialogButtonBox(QDialogButtonBox.Cancel)
+        ok = actions.addButton("Install", QDialogButtonBox.AcceptRole)
+        ok.setAutoDefault(False)
+        actions.button(QDialogButtonBox.Cancel).setDefault(True)
+        actions.accepted.connect(dialog.accept)
+        actions.rejected.connect(dialog.reject)
+        layout.addWidget(actions)
+        approved = dialog.exec_() == QDialog.Accepted
+        dialog.deleteLater()
+        return approved
 
     def history(self):
         try:
@@ -771,6 +728,8 @@ if __name__ == "__main__":
         from scan import read
         import psd_tools
         result = list(read(".svg", b'<svg><text font-family="Lato"/></svg>'))
+        if "coolvetica" not in dafont.catalog():
+            sys.exit(9)
         window.directory = fontsearch.build([sources.GOOGLE], "")
         labels = window.directory[0]
         if "bungee" not in fontsearch.suggest("BunGee", labels) or "montserrat" not in fontsearch.suggest("Monsterrat", labels):

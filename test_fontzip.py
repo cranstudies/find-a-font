@@ -3,20 +3,21 @@ import tempfile
 import unittest
 import zipfile
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlsplit
+import sources, dafont
 import fontzip
 from test_app import sample
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from app import QApplication, Window, QDialog, QListWidget, QCheckBox, QPushButton, Qt
+from app import QApplication, Window
 
 
 class DaFont(unittest.TestCase):
-    def test_query(self):
-        query = fontzip.family_name("Happy & Co-Bold")
-        url = urlsplit(fontzip.search_url(query))
-        self.assertEqual(url.netloc, "www.dafont.com")
-        self.assertEqual(parse_qs(url.query), {"q": ["Happy & Co"]})
+    def test_provider(self):
+        with self.assertRaises(ValueError):
+            dafont.archive("../other")
+        with patch("provider.catalog",return_value={"lobster":("Lobster","Regular")}):
+            choices = sources.index(sources.ALL,"",{"lobster"},[])["lobster"]
+            self.assertEqual([e[0] for e in choices], [sources.GOOGLE, dafont.SOURCE])
 
     def read(self, contents):
         with tempfile.TemporaryDirectory() as root:
@@ -42,21 +43,22 @@ class DaFont(unittest.TestCase):
     def test_approval(self):
         app = QApplication.instance() or QApplication([])
         w = Window()
-        fonts, notes = self.read({"test.ttf":sample()})
-        def approve(dialog):
-            btn = next(b for b in dialog.findChildren(QPushButton) if b.text()=="Install selected")
-            self.assertFalse(btn.isEnabled())
-            dialog.findChild(QListWidget).item(0).setCheckState(Qt.Checked)
-            self.assertFalse(btn.isEnabled())
-            dialog.findChild(QCheckBox).setChecked(True)
-            self.assertTrue(btn.isEnabled())
-            return QDialog.Accepted
-        with patch.object(QDialog,"exec_",approve), patch.object(w,"message",side_effect=[False,True]), patch.object(w,"work") as work:
-            w.review_zip((fonts,notes,set()))
+        files = self.read({"test.ttf":sample(), "LICENSE.txt":"Designer notes"})
+        entry = ("DaFont","CranTestSample","Regular","test","")
+        entries = {"CranTestSample":entry,"Wrong":entry,"Other":("Google Fonts","Other","Regular","","")}
+        with patch("dafont.archive",return_value=files):
+            result = w.prepare_fonts(entries)
+        self.assertEqual(list(result[0]), ["CranTestSample"])
+        self.assertIn("Designer notes", result[1]["CranTestSample"])
+        self.assertIn("Wrong", result[2][0])
+        with patch.object(w,"approve_fonts",side_effect=[False,True]), patch.object(w,"work") as work:
+            w.confirm_fonts(entries,result)
             work.assert_not_called()
-            w.review_zip((fonts,notes,set()))
+            w.confirm_fonts(entries,result)
             work.assert_called_once()
-            with patch("app.inventory",return_value=set()), patch("provider.install") as install:
+            with patch("app.inventory",return_value=set()), patch("provider.install") as install, patch("provider.download",return_value="other"):
                 work.call_args.args[1]()
-                install.assert_called_once()
+                self.assertEqual(install.call_count,2)
+                self.assertEqual(install.call_args_list[0].args[0], result[0]["CranTestSample"])
+                self.assertEqual(install.call_args.args[0],"other")
         w.close()

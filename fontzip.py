@@ -1,24 +1,11 @@
 """Read only selected file types in memory. Never extract or execute archive members."""
 from pathlib import Path
-from urllib.parse import urlencode
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
-import re
 from scan import faces
 
 
-def search_url(term):
-    term = " ".join(term.split())
-    if not term or len(term) > 150:
-        raise ValueError("Enter a font name up to 150 characters.")
-    return "https://www.dafont.com/search.php?" + urlencode({"q": term})
-
-
-def family_name(name):
-    return re.sub(r"[- ](?:Regular|BoldItalic|Bold|Italic|Medium|Light|Black|SemiBold|ExtraBold|Thin|Oblique)$", "", name, flags=re.I)
-
-
 def read_archive(path):
-    if Path(path).stat().st_size > 60_000_000:
+    if not hasattr(path, "read") and Path(path).stat().st_size > 60_000_000:
         raise ValueError("Choose a font ZIP under 60 MB.")
     fonts, documents, skipped = [], [], []
     with ZipFile(path) as archive:

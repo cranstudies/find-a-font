@@ -3,12 +3,12 @@ from pathlib import Path
 import hashlib
 from urllib.parse import quote
 from scan import faces, key
-import provider
+import provider, dafont
 from publishers import releases
 
 GOOGLE = "Google Fonts"
 LOCAL = "My font folder"
-ALL = tuple(dict.fromkeys([GOOGLE, *(row[0] for row in releases), LOCAL]))
+ALL = tuple(dict.fromkeys([GOOGLE, *(row[0] for row in releases), dafont.SOURCE, LOCAL]))
 
 
 def index(enabled, folder, wanted, notes):
@@ -32,6 +32,14 @@ def index(enabled, folder, wanted, notes):
         add(key(name), entry)
         if style.endswith("It"):
             add(key(family + style[:-2] + "Italic"), entry)
+    if dafont.SOURCE in enabled:
+        try:
+            directory = dafont.catalog()
+            for alias in directory if wanted is None else wanted:
+                for entry in dafont.candidates(alias, directory):
+                    add(alias, entry)
+        except Exception as exc:
+            notes.append(f"DaFont catalog error — {exc}")
     if LOCAL in enabled and folder:
         root = Path(folder)
         if not root.is_dir():
@@ -57,6 +65,8 @@ def index(enabled, folder, wanted, notes):
 
 def acquire(name, entry):
     source, _, _, location, digest = entry
+    if source == dafont.SOURCE:
+        return dafont.resolve(name, entry)[0]
     if source == GOOGLE:
         return provider.download(name)
     if source == LOCAL:
