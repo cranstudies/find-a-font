@@ -69,3 +69,16 @@ class FontSearch(unittest.TestCase):
         window.clear_results()
         self.assertFalse(window.manual)
         window.close()
+
+    def test_status_order_and_colors(self):
+        application = QApplication.instance() or QApplication([])
+        window = Window()
+        window.rows = {"Abel": {("first.pdf", "Embedded")}, "Zulu": {("second.pdf", "Referenced")}}
+        window.local = {"abel"}
+        window.render()
+        self.assertEqual(window.names, ["Zulu", "Abel"])
+        missing, installed = (window.table.item(i, 1) for i in range(2))
+        self.assertIn("Not installed", missing.text())
+        self.assertIn("Installed", installed.text())
+        self.assertNotEqual(missing.background().color(), installed.background().color())
+        window.close()

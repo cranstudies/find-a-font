@@ -152,7 +152,7 @@ class Window(QWidget):
             Qt.AlignLeft | Qt.AlignVCenter
         )
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        for i, w in enumerate([155, 190, 80], 1):
+        for i, w in enumerate([172, 190, 80], 1):
             self.table.setColumnWidth(i, w)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -176,7 +176,7 @@ class Window(QWidget):
         self.credit.setOpenExternalLinks(True)
         footer.addWidget(self.credit)
         footer.addStretch()
-        footer.addWidget(QLabel("v0.8  ·  merry-christmas-mom!"))
+        footer.addWidget(QLabel("v0.9  ·  merry-christmas-mom!"))
         self.setStyleSheet("""
   QWidget {background:#12151c;color:#d8dce6;font:14px "Segoe UI","DejaVu Sans"}
   QLineEdit {padding:10px 14px;border:1px solid #536274;border-radius:7px;background:#191e28;color:#fafaff;font-size:15px}
@@ -443,7 +443,7 @@ class Window(QWidget):
             for j, v in enumerate(
                 [
                     n,
-                    "Installed" if present else "Not installed",
+                    "✓  Installed" if present else "○  Not installed",
                     (
                         "Windows"
                         if present
@@ -457,8 +457,12 @@ class Window(QWidget):
                 item = QTableWidgetItem(v)
                 if j == 0 and found:
                     item.setCheckState(Qt.Unchecked)
+                item.setBackground(QColor("#172925" if present else "#2a2323"))
                 if j == 1:
                     item.setForeground(QColor("#a9f2ce" if present else "#ffbf88"))
+                    status_font = item.font()
+                    status_font.setBold(True)
+                    item.setFont(status_font)
                 self.table.setItem(i, j, item)
         if self.paths:
             self.summary.setText(

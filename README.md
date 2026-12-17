@@ -4,7 +4,7 @@ Find the fonts a design uses, see which ones are missing on your PC, and choose 
 
 ## [Download Find-a-Font.exe for Windows](https://github.com/cranstudies/find-a-font/releases/latest/download/Find-a-Font.exe)
 
-**Windows 64-bit · Version 0.8 · Free and open source**  
+**Windows 64-bit · Version 0.9 · Free and open source**  
 Double-click the downloaded file to start. Python is included. Keep the file on your desktop or pin the running app to your taskbar.
 
 The app is unsigned, so Windows may show an unknown publisher warning. The [release page](https://github.com/cranstudies/find-a-font/releases/latest) includes a ZIP alternative and the file checksum. The green **Code** button downloads the developer files.
@@ -14,7 +14,7 @@ The app is unsigned, so Windows may show an unknown publisher warning. The [rele
 ## How to use it
 
 1. **Drop a file or folder** into the window, or **type a font name** in the search box. Choose a suggestion with a click or the arrow keys and Enter. Try “Monsterrat” to find Montserrat. No document is required.
-2. **Check the results.** “Not installed” means the app didn't find that font in your Windows font folders. Select a row and click **Preview** to see an available match.
+2. **Check the results.** Missing fonts appear first in amber. Installed fonts follow in green. “Not installed” means the app didn't find that font in your Windows font folders. Select a row and click **Preview** to see an available match.
 3. **Check the fonts you want** or click **Select all available**. Click **Install selected** and confirm. Reopen Illustrator or your design app if the fonts don't appear right away.
 
 **Clear** starts a new scan. **Installed fonts** shows what you installed through Find-a-Font. Click **Remove** beside a font and confirm to uninstall it.
