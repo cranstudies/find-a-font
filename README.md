@@ -9,6 +9,8 @@ Double-click the downloaded file to start. Python is included. You can keep the 
 
 The app is unsigned, so Windows may show an unknown publisher warning. The [release page](https://github.com/cranstudies/find-a-font/releases/latest) includes a ZIP alternative and the file checksum. The green **Code** button downloads the developer files.
 
+![Find-a-Font showing installed and missing fonts across three sample designs](preview.png)
+
 ## How to use it
 
 1. **Drop a file or folder** into the window. You can also click **Choose files**.
