@@ -41,6 +41,7 @@ class Window(QWidget):
     def __init__(self):
         super().__init__()
         self.paths = []
+        self.scanned = []
         self.rows = {}
         self.issues = []
         self.busy = False
@@ -89,6 +90,18 @@ class Window(QWidget):
         button(box, "Open folder", self.folder)
         button(box, "Choose files", self.files, True)
         layout.addWidget(drop)
+        self.file_strip = QWidget()
+        strip = QHBoxLayout(self.file_strip)
+        strip.setContentsMargins(0, 0, 0, 0)
+        strip.addWidget(QLabel("Viewing"))
+        self.file_label = QLabel()
+        self.file_label.setTextFormat(Qt.PlainText)
+        self.file_label.setStyleSheet("color:#a9f2ce;font-weight:bold")
+        self.file_label.setMinimumWidth(0)
+        strip.addWidget(self.file_label, 1)
+        self.file_list = button(strip, "File list", self.show_inputs)
+        self.clear_button = button(strip, "Clear", self.clear_results)
+        layout.addWidget(self.file_strip)
         controls = bar()
         self.summary = QLabel("Ready to scan")
         controls.addWidget(self.summary)
@@ -136,7 +149,7 @@ class Window(QWidget):
         self.credit.setOpenExternalLinks(True)
         footer.addWidget(self.credit)
         footer.addStretch()
-        footer.addWidget(QLabel("0.4   /   WINDOWS PREVIEW"))
+        footer.addWidget(QLabel("0.5   /   WINDOWS PREVIEW"))
         self.setStyleSheet("""
   QWidget {background:#12151c;color:#d8dce6;font:14px "Segoe UI","DejaVu Sans"}
   #title {font-size:25px;font-weight:bold;color:#fafaff}
@@ -268,19 +281,46 @@ class Window(QWidget):
 
 
         def run():
-            rows, issues, count = scan(paths)
+            scanned = []
+            rows, issues, count = scan(paths, scanned)
             local = inventory()
             cat = sources.index(self.enabled, self.folder_path, {key(n) for n in rows}, issues)
-            return rows, issues, count, local, cat
+            return rows, issues, count, local, cat, scanned
 
         def done(result):
             self.paths = paths
-            self.rows, self.issues, self.count, self.local, self.cache = result
+            self.rows, self.issues, self.count, self.local, self.cache, self.scanned = result
             self.render()
             if self.issues:
                 self.hint.setText("Open Notes for scan and source details.")
 
         self.work("Scanning documents and font folders…", run, done)
+
+    def show_inputs(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Current scan")
+        dialog.resize(680, 420)
+        layout = QVBoxLayout(dialog)
+        from PyQt5.QtWidgets import QPlainTextEdit
+        files = QPlainTextEdit()
+        files.setReadOnly(True)
+        files.setPlainText("Selected files and folders\n" + "\n".join(self.paths)
+            + "\n\nFiles scanned\n" + "\n".join(self.scanned))
+        layout.addWidget(files)
+        dialog.exec_()
+
+    def clear_results(self):
+        self.table.clearSelection()
+        self.paths = []
+        self.scanned = []
+        self.rows = {}
+        self.local = set()
+        self.cache = {}
+        self.issues = []
+        self.count = 0
+        self.render()
+        self.summary.setText("Ready to scan")
+        self.hint.setText("Drop files or folders here to start another scan.")
 
     def render(self):
         self.names = sorted(self.rows, key=lambda n: (key(n) in self.local, n.lower()))
@@ -316,6 +356,14 @@ class Window(QWidget):
             self.summary.setText(
                 f"{self.count} file{'s' if self.count != 1 else ''}    /    {len(self.names)} faces    /    {missing} not found"
             )
+        self.file_strip.setVisible(bool(self.paths))
+        titles = [os.path.basename(p) or p for p in self.paths]
+        label = "   •   ".join(titles[:2])
+        if len(titles) > 2:
+            label += f"   +{len(titles)-2} more"
+        self.file_label.setText(self.file_label.fontMetrics().elidedText(label, Qt.ElideMiddle, 475))
+        self.file_label.setToolTip("\n".join(self.paths[:20]))
+        self.clear_button.setEnabled(bool(self.paths))
         self.export.setEnabled(bool(self.names))
         self.notes.setVisible(bool(self.issues))
         self.notes.setText(f"Notes ({len(self.issues)})")
@@ -460,11 +508,18 @@ if __name__ == "__main__":
         from scan import read
         import psd_tools
         result = list(read(".svg", b'<svg><text font-family="Lato"/></svg>'))
+        window.paths = ["sample.pdf"]
+        window.count = 1
         window.rows = {"Bungee-Regular": {("sample.pdf", "Embedded")}}
         window.local = set()
         window.cache = sources.index(sources.ALL, "", {"bungee"}, [])
         window.render()
         if not window.credit.openExternalLinks() or window.table.item(0, 2).text() != "Google Fonts":
             sys.exit(2)
+        before = list(window.enabled)
+        window.select()
+        window.clear_button.click()
+        if window.table.rowCount() or window.paths or window.enabled != before or window.go.isEnabled():
+            sys.exit(3)
         sys.exit(0 if window.isVisible() and result == [("Lato", "Declaration")] else 1)
     sys.exit(app.exec_())

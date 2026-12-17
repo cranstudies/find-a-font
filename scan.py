@@ -159,7 +159,7 @@ def read(ext, b):
                     yield e.text, "Declaration"
 
 
-def scan(paths):
+def scan(paths, scanned=None):
     rows = defaultdict(set)
     issues = []
     count = 0
@@ -173,6 +173,8 @@ def scan(paths):
                     one(label + " / " + name, sub, get())
             return
         count += 1
+        if scanned is not None:
+            scanned.append(label)
         try:
             hits = set(read(ext, b))
             if not hits:

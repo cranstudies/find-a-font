@@ -1,6 +1,6 @@
 # Find-a-Font Installer
 
-Built by **CRAN** for **Design-a-Sign Connection**. Windows preview 0.4, Python 3.12 and PyQt5. Source licensed under GPL-3.0-only. See LICENSE. Bundled dependencies and fonts retain their own licenses.
+Built by [CRAN](https://cranstudies.com/) for [Design-a-Sign Connection](https://designasignpsl.com/). Windows preview 0.5, Python 3.12 and PyQt5. Source licensed under GPL-3.0-only. See LICENSE. Bundled dependencies and fonts retain their own licenses.
 
 ## Standalone Windows app
 
@@ -34,3 +34,5 @@ Install requirements.txt into a virtual environment, run python -m unittest -v a
 ## Sources
 
 New installs enable every provider. Priority is Google Fonts, selected Adobe Source families (Source Sans 3, Source Code Pro and Source Serif 4), Mozilla Fira, then a trusted local TTF/OTF folder if configured. These open font collections are independent of Adobe Creative Cloud. The Google catalog includes some of the same faces. Use Sources to disable providers or select a licensed folder. Double-click the Source column to choose a different candidate if the first fails. This resets row checks. No automatic substitution or silent switching after approval. Review license terms before using local fonts.
+
+Clear results resets the scan and selections while preserving your sources, installed fonts and history.
