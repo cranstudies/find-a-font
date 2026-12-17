@@ -1,0 +1,5 @@
+PyQt5==5.15.11
+fonttools==4.61.1
+defusedxml==0.7.1
+pypdf==6.21.4
+psd-tools==1.28.0
