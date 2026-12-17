@@ -1,4 +1,4 @@
-import sys, os, csv
+import sys, os
 from pathlib import Path
 from PyQt5.QtGui import QIcon
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
@@ -78,8 +78,8 @@ class Window(QWidget):
         title.setObjectName("title")
         top.addWidget(title)
         top.addStretch()
-        button(top, "History", self.history)
-        self.export = button(top, "Export CSV", self.report)
+        button(top, "Installed fonts", self.history)
+        button(top, "Font source settings", self.configure)
         drop = QWidget()
         drop.setObjectName("drop")
         box = QHBoxLayout(drop)
@@ -117,7 +117,6 @@ class Window(QWidget):
         self.settings = QSettings("CRAN", "Find-a-Font")
         self.folder_path = self.settings.value("fontFolder", "")
         self.enabled = [src for src in sources.ALL if self.settings.value("use/" + src, True, type=bool)]
-        button(controls, "Sources", self.configure)
         self.table = QTableWidget(0, 4)
         layout.addWidget(self.table, 1)
         self.table.setHorizontalHeaderLabels(
@@ -139,7 +138,8 @@ class Window(QWidget):
         self.hint.setTextFormat(Qt.PlainText)
         layout.addWidget(self.hint)
         actions = bar()
-        button(actions, "Select available", self.select)
+        self.select_all = button(actions, "Select all available", self.select)
+        self.table.itemChanged.connect(self.update_checks)
         button(actions, "Preview", self.preview)
         actions.addStretch()
         self.go = button(actions, "Install selected", self.install, True)
@@ -152,7 +152,7 @@ class Window(QWidget):
         self.credit.setOpenExternalLinks(True)
         footer.addWidget(self.credit)
         footer.addStretch()
-        footer.addWidget(QLabel("0.6   /   WINDOWS PREVIEW"))
+        footer.addWidget(QLabel("v0.7  ·  merry-christmas-mom!"))
         self.setStyleSheet("""
   QWidget {background:#12151c;color:#d8dce6;font:14px "Segoe UI","DejaVu Sans"}
   #title {font-size:25px;font-weight:bold;color:#fafaff}
@@ -164,6 +164,9 @@ class Window(QWidget):
   QPushButton#primary:hover {background:#c4ffe3}
   QPushButton:disabled,QPushButton#primary:disabled {background:#232832;color:#88909e}
   QTableWidget {background:#191e28;border:1px solid #303744;gridline-color:#2b333e;selection-background-color:#304254;selection-color:white}
+  QTableWidget::indicator, QCheckBox::indicator {width:17px;height:17px}
+  QTableWidget::indicator:unchecked, QCheckBox::indicator:unchecked {background:#283546;border:2px solid #c0d4ea;border-radius:4px}
+  QTableWidget::indicator:unchecked:hover, QCheckBox::indicator:unchecked:hover {background:#385455;border:2px solid #a9f2ce}
   QTableWidget::item {padding:6px}
   QHeaderView::section {background:#242c39;color:#bdc9de;border:none;padding:10px;font-weight:bold}
   """)
@@ -229,7 +232,7 @@ class Window(QWidget):
 
     def configure(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle("Font sources")
+        dialog.setWindowTitle("Font source settings")
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel("Search order  ·  Google Fonts first"))
         checks = {}
@@ -326,6 +329,7 @@ class Window(QWidget):
 
     def render(self):
         self.names = sorted(self.rows, key=lambda n: (key(n) in self.local, n.lower()))
+        self.table.blockSignals(True)
         self.table.setRowCount(0)
         self.table.setRowCount(len(self.names))
         missing = available = 0
@@ -366,10 +370,10 @@ class Window(QWidget):
         self.file_label.setText(self.file_label.fontMetrics().elidedText(label, Qt.ElideMiddle, 475))
         self.file_label.setToolTip("\n".join(self.paths[:20]))
         self.clear_button.setEnabled(bool(self.paths))
-        self.export.setEnabled(bool(self.names))
         self.notes.setVisible(bool(self.issues))
         self.notes.setText(f"Notes ({len(self.issues)})")
-        self.go.setEnabled(bool(available) and os.name == "nt")
+        self.table.blockSignals(False)
+        self.update_checks()
 
     def details(self):
         r = self.table.currentRow()
@@ -381,11 +385,26 @@ class Window(QWidget):
         n = self.names[r]
         self.message(n, "\n".join(k + "   " + p for p, k in sorted(self.rows[n])))
 
+    def selectable(self):
+        items = [self.table.item(i, 0) for i in range(self.table.rowCount())]
+        return [item for item in items if item and item.data(Qt.CheckStateRole) is not None]
+
+    def update_checks(self):
+        items = self.selectable()
+        count = sum(item.checkState() == Qt.Checked for item in items)
+        self.select_all.setEnabled(bool(items))
+        self.select_all.setText("Deselect all" if items and count == len(items) else "Select all available")
+        self.go.setText(f"Install selected ({count})" if count else "Install selected")
+        self.go.setEnabled(bool(count) and os.name == "nt")
+
     def select(self):
-        for r in range(len(self.names)):
-            item = self.table.item(r, 0)
-            if item.data(Qt.CheckStateRole) != None:
-                item.setCheckState(Qt.Checked)
+        items = self.selectable()
+        target = Qt.Unchecked if all(i.checkState() == Qt.Checked for i in items) else Qt.Checked
+        self.table.blockSignals(True)
+        for item in items:
+            item.setCheckState(target)
+        self.table.blockSignals(False)
+        self.update_checks()
 
     def preview(self):
         r = self.table.currentRow()
@@ -457,47 +476,70 @@ class Window(QWidget):
 
     def history(self):
         try:
-            items = list(provider.history())
-            if not items:
-                return self.message("History", "No active Find-a-Font installations.")
-            label, ok = QInputDialog.getItem(
-                self, "Installation history", "Select a font to remove", items, 0, False
-            )
-            if ok and self.message("Remove font", "Uninstall " + label + "?", True):
-                provider.undo(label)
-                self.start(self.paths)
-        except Exception as e:
-            self.message("History", str(e))
+            items = provider.history()
+        except Exception as exc:
+            return self.message("Installed fonts", str(exc))
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Installed fonts")
+        dialog.resize(750, 410)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Fonts currently installed by Find-a-Font for this Windows account"))
+        table = QTableWidget(0, 4)
+        table.setHorizontalHeaderLabels(["Typeface", "Format", "Installed", "Action"])
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        table.setColumnWidth(1, 90)
+        table.setColumnWidth(2, 130)
+        table.setColumnWidth(3, 110)
+        table.verticalHeader().hide()
+        table.verticalHeader().setDefaultSectionSize(50)
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        layout.addWidget(table)
+        status = QLabel()
+        layout.addWidget(status)
+        close = QDialogButtonBox(QDialogButtonBox.Close)
+        close.rejected.connect(dialog.reject)
+        layout.addWidget(close)
+        changed = False
 
-    def report(self):
-        path = QFileDialog.getSaveFileName(
-            self, "Save report", "Font report.csv", "CSV (*.csv)"
-        )[0]
-        if path:
+        def remove(label, action):
+            nonlocal changed
+            name = label.rsplit(" (", 1)[0]
+            if not self.message("Remove font", f"Remove {name} from your Windows account? Documents that use this font may look different.", True):
+                return
             try:
-                with open(path, "w", encoding="utf-8-sig", newline="") as f:
-                    writer = csv.writer(f)
-                    writer.writerow(["Font", "Status", "Source", "Reference", "File"])
-                    for r, n in enumerate(self.names):
-                        for p, k in sorted(self.rows[n]):
-                            writer.writerow(
-                                [
-                                    (
-                                        "'" + s
-                                        if s.lstrip().startswith(("=", "+", "-", "@"))
-                                        else s
-                                    )
-                                    for s in [
-                                        n,
-                                        self.table.item(r, 1).text(),
-                                        self.table.item(r, 2).text(),
-                                        k,
-                                        p,
-                                    ]
-                                ]
-                            )
-            except OSError as e:
-                self.message("Export", str(e))
+                provider.undo(label)
+            except Exception as exc:
+                return self.message("Removal failed", str(exc))
+            changed = True
+            for row in range(table.rowCount()):
+                if table.cellWidget(row, 3) is action:
+                    table.removeRow(row)
+                    break
+            status.setText("Removed. Reopen design apps to refresh their fonts.")
+
+        from datetime import datetime
+        for label, path in sorted(items.items(), key=lambda item: item[0].casefold()):
+            row = table.rowCount()
+            table.insertRow(row)
+            try:
+                date = datetime.fromtimestamp(path.stat().st_ctime).strftime("%Y-%m-%d")
+            except OSError:
+                date = "Unknown"
+            for col, value in enumerate([label.rsplit(" (", 1)[0], path.suffix[1:].upper(), date]):
+                item = QTableWidgetItem(value)
+                item.setToolTip(str(path))
+                table.setItem(row, col, item)
+            action = QPushButton("Remove")
+            action.setAutoDefault(False)
+            action.clicked.connect(lambda checked=False, name=label, btn=action: remove(name, btn))
+            table.setCellWidget(row, 3, action)
+        if not items:
+            status.setText("No fonts installed through Find-a-Font yet.")
+        dialog.exec_()
+        dialog.deleteLater()
+        if changed and self.paths:
+            self.start(self.paths)
 
 
 if __name__ == "__main__":
@@ -525,7 +567,12 @@ if __name__ == "__main__":
         if not window.credit.openExternalLinks() or window.table.item(0, 2).text() != "Google Fonts":
             sys.exit(2)
         before = list(window.enabled)
-        window.select()
+        window.select_all.click()
+        if window.select_all.text() != "Deselect all" or not window.go.text().endswith("(1)"):
+            sys.exit(5)
+        window.select_all.click()
+        if window.selectable()[0].checkState() != Qt.Unchecked:
+            sys.exit(6)
         window.clear_button.click()
         if window.table.rowCount() or window.paths or window.enabled != before or window.go.isEnabled():
             sys.exit(3)
