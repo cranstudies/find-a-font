@@ -1,6 +1,6 @@
 # Find-a-Font Installer
 
-Built by **CRAN** for **Design-a-Sign Connection**. Windows preview 0.2, Python 3.12 and PyQt5. Source licensed under GPL-3.0-only. See LICENSE. Bundled dependencies and fonts retain their own licenses.
+Built by **CRAN** for **Design-a-Sign Connection**. Windows preview 0.3, Python 3.12 and PyQt5. Source licensed under GPL-3.0-only. See LICENSE. Bundled dependencies and fonts retain their own licenses.
 
 ## Standalone Windows app
 
@@ -16,7 +16,7 @@ Extract into a clean folder outside any repository. With Git for Windows and Git
 2. Double-click Build-Windows.cmd. Internet access is needed for build dependencies. Run as a normal user.
 3. Open dist/Find-a-Font.exe. To move to a second PC, copy this single file. Python is only required to build.
 4. Drop example.svg into the window. CRAN Sample is deliberately fictional. Double-click any result for file paths and embedded status. CSV exports include full local paths.
-5. Enable Google Fonts to search the catalog. Select a candidate and choose Preview to load a family temporarily. Check desired rows, choose Install selected and review the confirmation. Close and reopen design apps. History removes unchanged installations made here. Close applications using the font first.
+5. Google Fonts matches appear automatically using a bundled index. Select a candidate and choose Preview to load a family temporarily. Check desired rows, choose Install selected and review the confirmation. Close and reopen design apps. History removes unchanged installations made here. Close applications using the font first.
 6. Before relying on this preview, test on a disposable Windows account with a known missing font. Compare with Illustrator's Find Font, verify the font appears after reopening, then remove it and check again.
 
 ## Development and distribution
@@ -25,7 +25,7 @@ Install requirements.txt into a virtual environment, run python -m unittest -v a
 
 ## Scope
 
-- Scans locally. Online mode requests Google's font metadata. Preview and install request family-specific paths from GitHub's google/fonts repository, exposing those requests and IP address. No artwork is uploaded. Only OFL folders with OFL.txt and matching TrueType faces are eligible. The app checks repository blob IDs and internal names. Catalog hits are candidates. Some naming conventions, variable faces, API limits or catalog changes can prevent downloads. A matching name does not guarantee the same version or layout. No substitutions.
+- Scans locally. The Windows build fetches Google's font metadata once and bundles it. Source runs without catalog.json fetch metadata at first scan. Preview and install request family-specific paths from GitHub's google/fonts repository, exposing those requests and IP address. No artwork is uploaded. Only OFL folders with OFL.txt and matching TrueType faces are eligible. The app checks repository blob IDs and internal names. Catalog hits are candidates. Some naming conventions, variable faces, API limits or catalog changes can prevent downloads. A matching name does not guarantee the same version or layout. No substitutions.
 - Inventory reads standard system and user font folders. App-private fonts, externally registered fonts and some Adobe activations may be missed. History uses Windows user registration plus the file hash. No elevation intended.
 - PDF and PDF-compatible AI scan font resources including nested forms. Outlines, raster images and private Illustrator content may hide fonts. Embedded resources are not extracted for installation. SVG, DOCX, PPTX, XLSX and IDML inspect declarations, which can include unused styles or omit inherited weights. PSD support is experimental and reads text-layer font sets. TTF, OTF and TTC are inspection inputs only. ZIP scanning skips nested ZIPs. Individual inputs limited to 150 MB, archive expansion to 250 MB and 5,000 entries. Use trusted inputs only. Parsers run locally without sandbox isolation.
 - This preview is unsigned. Windows installation and removal require validation before release. No telemetry or automatic updates.

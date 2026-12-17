@@ -101,8 +101,8 @@ class Checks(unittest.TestCase):
         "Disposable Windows CI only",
     )
     def test_install(self):
-        ps, b, a = provider.download("Lato-Bold")
-        self.assertIn(key("Lato-Bold"), a)
+        ps, b, a = provider.download("Bungee-Regular")
+        self.assertIn(key("Bungee-Regular"), a)
         label = ps + " (TrueType)"
         provider.install((ps, b, a), provider.inventory())
         try:

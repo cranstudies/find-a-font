@@ -19,6 +19,13 @@ def fetch(url):
 
 @lru_cache
 def catalog():
+    path = Path(__file__).with_name("catalog.json")
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return live_catalog()
+
+
+def live_catalog():
     result = {}
     for f in json.loads(fetch("https://fonts.google.com/metadata/fonts"))[
         "familyMetadataList"

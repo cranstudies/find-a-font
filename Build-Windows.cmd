@@ -6,8 +6,9 @@ if defined GITHUB_ACTIONS (
   py -3.12 -m venv .venv || goto failed
 )
 .venv\Scripts\python -m pip install -r requirements.txt pyinstaller || goto failed
+.venv\Scripts\python -c "import provider,json,pathlib; c=provider.live_catalog(); assert len(c)>1000 and c['bungee'][0]=='Bungee'; pathlib.Path('catalog.json').write_text(json.dumps(c))" || goto failed
 .venv\Scripts\python -m unittest -v || goto failed
-.venv\Scripts\python -m PyInstaller --noconfirm --windowed --onefile --name Find-a-Font --collect-all psd_tools --collect-all fontTools app.py || goto failed
+.venv\Scripts\python -m PyInstaller --noconfirm --windowed --onefile --add-data "catalog.json:." --name Find-a-Font --collect-all psd_tools --collect-all fontTools app.py || goto failed
 dist\Find-a-Font.exe --smoke-test || goto failed
 echo Open dist\Find-a-Font.exe
 if not defined CI pause

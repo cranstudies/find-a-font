@@ -1,5 +1,5 @@
 import sys, os, csv
-from PyQt5.QtCore import Qt, QThread, pyqtSignal, QSettings
+from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QFontDatabase
 from PyQt5.QtWidgets import (
     QApplication,
@@ -15,7 +15,6 @@ from PyQt5.QtWidgets import (
     QFileDialog,
     QMessageBox,
     QInputDialog,
-    QCheckBox,
 )
 import provider
 from scan import scan, inventory, key, formats
@@ -44,7 +43,6 @@ class Window(QWidget):
         self.issues = []
         self.busy = False
         self.cache = {}
-        self.settings = QSettings("CRAN", "Find-a-Font")
         self.setWindowTitle("Find-a-Font Installer")
         self.resize(1000, 700)
         self.setMinimumSize(840, 610)
@@ -98,10 +96,7 @@ class Window(QWidget):
             "Scan notes",
             lambda: self.message("Scan notes", "\n".join(self.issues)),
         )
-        self.online = QCheckBox("Google Fonts")
-        self.online.setChecked(self.settings.value("online", False, type=bool))
-        self.online.toggled.connect(self.toggle)
-        controls.addWidget(self.online)
+        controls.addWidget(QLabel("Google Fonts  ·  Local catalog"))
         self.table = QTableWidget(0, 4)
         layout.addWidget(self.table, 1)
         self.table.setHorizontalHeaderLabels(
@@ -132,7 +127,7 @@ class Window(QWidget):
             QLabel("Built by <b>CRAN</b> for <b>Design-a-Sign Connection</b>")
         )
         footer.addStretch()
-        footer.addWidget(QLabel("0.2   /   WINDOWS PREVIEW"))
+        footer.addWidget(QLabel("0.3   /   WINDOWS PREVIEW"))
         self.setStyleSheet("""
   QWidget {background:#12151c;color:#d8dce6;font:14px "Segoe UI","DejaVu Sans"}
   #title {font-size:25px;font-weight:bold;color:#fafaff}
@@ -208,31 +203,27 @@ class Window(QWidget):
         if p:
             self.start([p])
 
-    def toggle(self, on):
-        self.settings.setValue("online", on)
-        if self.paths:
-            self.start(self.paths)
-
     def start(self, paths):
         if not paths:
             return
-        online = self.online.isChecked()
+
 
         def run():
             rows, issues, count = scan(paths)
             local = inventory()
             cat = {}
-            if online:
-                try:
-                    cat = provider.catalog()
-                except Exception as e:
-                    issues.append("Google Fonts unavailable — " + str(e))
+            try:
+                cat = provider.catalog()
+            except Exception as e:
+                issues.append("Google Fonts catalog unavailable — " + str(e))
             return rows, issues, count, local, cat
 
         def done(result):
             self.paths = paths
             self.rows, self.issues, self.count, self.local, self.cache = result
             self.render()
+            if not self.cache:
+                self.hint.setText("Catalog unavailable. Open Notes for details.")
 
         self.work("Scanning documents and font folders…", run, done)
 
@@ -249,7 +240,7 @@ class Window(QWidget):
             for j, v in enumerate(
                 [
                     n,
-                    "Installed" if present else "Not found",
+                    "Installed" if present else "Not installed",
                     (
                         "Windows"
                         if present
@@ -258,8 +249,8 @@ class Window(QWidget):
                             if found
                             else (
                                 "Manual review"
-                                if self.online.isChecked()
-                                else "Offline"
+                                if self.cache
+                                else "Catalog error"
                             )
                         )
                     ),
@@ -420,5 +411,11 @@ if __name__ == "__main__":
         from scan import read
         import psd_tools
         result = list(read(".svg", b'<svg><text font-family="Lato"/></svg>'))
+        window.rows = {"Bungee-Regular": {("sample.pdf", "Embedded")}}
+        window.local = set()
+        window.cache = provider.catalog()
+        window.render()
+        if window.table.item(0, 2).text() != "Google Fonts":
+            sys.exit(2)
         sys.exit(0 if window.isVisible() and result == [("Lato", "Declaration")] else 1)
     sys.exit(app.exec_())
