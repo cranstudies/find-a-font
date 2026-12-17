@@ -101,8 +101,8 @@ class Checks(unittest.TestCase):
         "Disposable Windows CI only",
     )
     def test_install(self):
-        b = sample()
-        ps, a = next(faces(b))
+        ps, b, a = provider.download("Lato-Bold")
+        self.assertIn(key("Lato-Bold"), a)
         label = ps + " (TrueType)"
         provider.install((ps, b, a), provider.inventory())
         try:
