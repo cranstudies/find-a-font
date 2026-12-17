@@ -16,7 +16,9 @@ from PyQt5.QtWidgets import (
     QMessageBox,
     QInputDialog,
 )
-import provider
+import provider, sources
+from PyQt5.QtCore import QSettings
+from PyQt5.QtWidgets import QDialog, QCheckBox, QDialogButtonBox
 from scan import scan, inventory, key, formats
 
 
@@ -96,7 +98,10 @@ class Window(QWidget):
             "Scan notes",
             lambda: self.message("Scan notes", "\n".join(self.issues)),
         )
-        controls.addWidget(QLabel("Google Fonts  ·  Local catalog"))
+        self.settings = QSettings("CRAN", "Find-a-Font")
+        self.folder_path = self.settings.value("fontFolder", "")
+        self.enabled = [src for src in sources.ALL if self.settings.value("use/" + src, True, type=bool)]
+        button(controls, "Sources", self.configure)
         self.table = QTableWidget(0, 4)
         layout.addWidget(self.table, 1)
         self.table.setHorizontalHeaderLabels(
@@ -113,7 +118,7 @@ class Window(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.itemSelectionChanged.connect(self.details)
-        self.table.cellDoubleClicked.connect(lambda r, c: self.showfiles(r))
+        self.table.cellDoubleClicked.connect(self.choose_source)
         self.hint = QLabel("Select a row for details. Double-click to see every file.")
         self.hint.setTextFormat(Qt.PlainText)
         layout.addWidget(self.hint)
@@ -123,11 +128,15 @@ class Window(QWidget):
         actions.addStretch()
         self.go = button(actions, "Install selected", self.install, True)
         footer = bar()
-        footer.addWidget(
-            QLabel("Built by <b>CRAN</b> for <b>Design-a-Sign Connection</b>")
+        self.credit = QLabel(
+            'Built by <a href="https://cranstudies.com/" style="color:#a9f2ce"><b>CRAN</b></a>'
+            ' for <a href="https://designasignpsl.com/" style="color:#a9f2ce"><b>Design-a-Sign Connection</b></a>'
         )
+        self.credit.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        self.credit.setOpenExternalLinks(True)
+        footer.addWidget(self.credit)
         footer.addStretch()
-        footer.addWidget(QLabel("0.3   /   WINDOWS PREVIEW"))
+        footer.addWidget(QLabel("0.4   /   WINDOWS PREVIEW"))
         self.setStyleSheet("""
   QWidget {background:#12151c;color:#d8dce6;font:14px "Segoe UI","DejaVu Sans"}
   #title {font-size:25px;font-weight:bold;color:#fafaff}
@@ -203,6 +212,56 @@ class Window(QWidget):
         if p:
             self.start([p])
 
+    def configure(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Font sources")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Search order  ·  Google Fonts first"))
+        checks = {}
+        for src in sources.ALL:
+            box = QCheckBox(src)
+            box.setChecked(src in self.enabled)
+            checks[src] = box
+            layout.addWidget(box)
+        path = QLabel(self.folder_path)
+        path.setTextFormat(Qt.PlainText)
+        path.setWordWrap(True)
+        layout.addWidget(path)
+        pick = QPushButton("Choose a trusted font folder…")
+        def choose():
+            folder = QFileDialog.getExistingDirectory(dialog, "Trusted fonts only")
+            if folder:
+                path.setText(folder)
+                checks[sources.LOCAL].setChecked(True)
+        pick.clicked.connect(choose)
+        layout.addWidget(pick)
+        clear = QPushButton("Forget folder")
+        clear.clicked.connect(path.clear)
+        layout.addWidget(clear)
+        layout.addWidget(QLabel("Double-click a source in the results to change it."))
+        actions = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        actions.accepted.connect(dialog.accept)
+        actions.rejected.connect(dialog.reject)
+        layout.addWidget(actions)
+        if dialog.exec_():
+            self.enabled = [src for src, box in checks.items() if box.isChecked()]
+            self.folder_path = path.text()
+            self.settings.setValue("fontFolder", self.folder_path)
+            for src in sources.ALL:
+                self.settings.setValue("use/" + src, src in self.enabled)
+            self.start(self.paths)
+
+    def choose_source(self, row, col):
+        name = self.names[row]
+        choices = self.cache.get(key(name), [])
+        if col != 2 or not choices or key(name) in self.local:
+            return self.showfiles(row)
+        labels = [f"{i+1}. {v[0]}   {v[3]}" for i, v in enumerate(choices)]
+        label, ok = QInputDialog.getItem(self, "Source", name, labels, 0, False)
+        if ok:
+            choices.insert(0, choices.pop(labels.index(label)))
+            self.render()
+
     def start(self, paths):
         if not paths:
             return
@@ -211,19 +270,15 @@ class Window(QWidget):
         def run():
             rows, issues, count = scan(paths)
             local = inventory()
-            cat = {}
-            try:
-                cat = provider.catalog()
-            except Exception as e:
-                issues.append("Google Fonts catalog unavailable — " + str(e))
+            cat = sources.index(self.enabled, self.folder_path, {key(n) for n in rows}, issues)
             return rows, issues, count, local, cat
 
         def done(result):
             self.paths = paths
             self.rows, self.issues, self.count, self.local, self.cache = result
             self.render()
-            if not self.cache:
-                self.hint.setText("Catalog unavailable. Open Notes for details.")
+            if self.issues:
+                self.hint.setText("Open Notes for scan and source details.")
 
         self.work("Scanning documents and font folders…", run, done)
 
@@ -245,13 +300,7 @@ class Window(QWidget):
                         "Windows"
                         if present
                         else (
-                            "Google Fonts"
-                            if found
-                            else (
-                                "Manual review"
-                                if self.cache
-                                else "Catalog error"
-                            )
+                            self.cache[key(n)][0][0] if found else "Manual review"
                         )
                     ),
                     str(len({p for p, k in self.rows[n]})),
@@ -276,7 +325,7 @@ class Window(QWidget):
         r = self.table.currentRow()
         if 0 <= r < len(self.names):
             kinds = ", ".join(sorted({v for _, v in self.rows[self.names[r]]}))
-            self.hint.setText(kinds + "   ·   Double-click for file details")
+            self.hint.setText(kinds + "   ·   Double-click Source to choose a provider")
 
     def showfiles(self, r):
         n = self.names[r]
@@ -291,17 +340,17 @@ class Window(QWidget):
     def preview(self):
         r = self.table.currentRow()
         if r < 0:
-            return self.message("Preview", "Select a Google Fonts match first.")
+            return self.message("Preview", "Select an available match first.")
         n = self.names[r]
         if key(n) not in self.cache:
-            return self.message("Preview", "Preview requires a Google Fonts match.")
+            return self.message("Preview", "Preview requires an available match.")
 
         def show(data):
             fid = QFontDatabase.addApplicationFontFromData(data[1])
             if fid < 0:
                 return self.message("Preview", "Cannot display this face.")
             try:
-                family, style = self.cache[key(n)]
+                family, style = self.cache[key(n)][0][1:3]
                 box = QMessageBox(self)
                 box.setWindowTitle(n + " — family preview")
                 box.setText("Design-a-Sign\nAa Bb Cc   0123456789")
@@ -315,7 +364,7 @@ class Window(QWidget):
             finally:
                 QFontDatabase.removeApplicationFont(fid)
 
-        self.work("Verifying Google font…", lambda: provider.download(n), show)
+        self.work("Verifying font…", lambda: sources.acquire(n, self.cache[key(n)][0]), show)
 
     def install(self):
         names = [
@@ -329,8 +378,8 @@ class Window(QWidget):
             return self.message("Install", "Select up to 30 fonts per batch.")
         if not self.message(
             "Approve installation",
-            "Download from Google Fonts on GitHub and install for your Windows account? Variable files can include additional weights.\n\n"
-            + "\n".join(names),
+            "Install the following fonts from the listed sources for your Windows account? Variable files can include additional weights.\n\n"
+            + "\n".join(n + " — " + self.cache[key(n)][0][0] + (" · " + self.cache[key(n)][0][3] if self.cache[key(n)][0][0] == sources.LOCAL else "") for n in names),
             True,
         ):
             return
@@ -340,7 +389,7 @@ class Window(QWidget):
             log = []
             for n in names:
                 try:
-                    data = provider.download(n)
+                    data = sources.acquire(n, self.cache[key(n)][0])
                     provider.install(data, local)
                     log.append(n + " — installed")
                 except Exception as e:
@@ -413,9 +462,9 @@ if __name__ == "__main__":
         result = list(read(".svg", b'<svg><text font-family="Lato"/></svg>'))
         window.rows = {"Bungee-Regular": {("sample.pdf", "Embedded")}}
         window.local = set()
-        window.cache = provider.catalog()
+        window.cache = sources.index(sources.ALL, "", {"bungee"}, [])
         window.render()
-        if window.table.item(0, 2).text() != "Google Fonts":
+        if not window.credit.openExternalLinks() or window.table.item(0, 2).text() != "Google Fonts":
             sys.exit(2)
         sys.exit(0 if window.isVisible() and result == [("Lato", "Declaration")] else 1)
     sys.exit(app.exec_())

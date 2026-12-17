@@ -1,6 +1,6 @@
 # Find-a-Font Installer
 
-Built by **CRAN** for **Design-a-Sign Connection**. Windows preview 0.3, Python 3.12 and PyQt5. Source licensed under GPL-3.0-only. See LICENSE. Bundled dependencies and fonts retain their own licenses.
+Built by **CRAN** for **Design-a-Sign Connection**. Windows preview 0.4, Python 3.12 and PyQt5. Source licensed under GPL-3.0-only. See LICENSE. Bundled dependencies and fonts retain their own licenses.
 
 ## Standalone Windows app
 
@@ -25,7 +25,12 @@ Install requirements.txt into a virtual environment, run python -m unittest -v a
 
 ## Scope
 
-- Scans locally. The Windows build fetches Google's font metadata once and bundles it. Source runs without catalog.json fetch metadata at first scan. Preview and install request family-specific paths from GitHub's google/fonts repository, exposing those requests and IP address. No artwork is uploaded. Only OFL folders with OFL.txt and matching TrueType faces are eligible. The app checks repository blob IDs and internal names. Catalog hits are candidates. Some naming conventions, variable faces, API limits or catalog changes can prevent downloads. A matching name does not guarantee the same version or layout. No substitutions.
+- Scans locally. The Windows build fetches Google's font metadata once and bundles it. Source runs without catalog.json fetch metadata at first scan. Preview and install request family-specific paths from GitHub's google/fonts repository, exposing those requests and IP address. No artwork is uploaded. Google downloads require OFL.txt and matching TrueType faces. Adobe Source and Mozilla Fira use official repositories with pinned file hashes. The app checks repository blob IDs and internal names. Catalog hits are candidates. Some naming conventions, variable faces, API limits or catalog changes can prevent downloads. A matching name does not guarantee the same version or layout. No substitutions.
 - Inventory reads standard system and user font folders. App-private fonts, externally registered fonts and some Adobe activations may be missed. History uses Windows user registration plus the file hash. No elevation intended.
 - PDF and PDF-compatible AI scan font resources including nested forms. Outlines, raster images and private Illustrator content may hide fonts. Embedded resources are not extracted for installation. SVG, DOCX, PPTX, XLSX and IDML inspect declarations, which can include unused styles or omit inherited weights. PSD support is experimental and reads text-layer font sets. TTF, OTF and TTC are inspection inputs only. ZIP scanning skips nested ZIPs. Individual inputs limited to 150 MB, archive expansion to 250 MB and 5,000 entries. Use trusted inputs only. Parsers run locally without sandbox isolation.
 - This preview is unsigned. Windows installation and removal require validation before release. No telemetry or automatic updates.
+
+
+## Sources
+
+New installs enable every provider. Priority is Google Fonts, selected Adobe Source families (Source Sans 3, Source Code Pro and Source Serif 4), Mozilla Fira, then a trusted local TTF/OTF folder if configured. These open font collections are independent of Adobe Creative Cloud. The Google catalog includes some of the same faces. Use Sources to disable providers or select a licensed folder. Double-click the Source column to choose a different candidate if the first fails. This resets row checks. No automatic substitution or silent switching after approval. Review license terms before using local fonts.

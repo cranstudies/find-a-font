@@ -113,9 +113,10 @@ def install(data, installed):
         )
     root = directory()
     root.mkdir(parents=True, exist_ok=True)
-    p = root / ("FindAFont-" + hashlib.sha256(b).hexdigest() + ".ttf")
+    ext = ".otf" if b[:4] == b"OTTO" else ".ttf"
+    p = root / ("FindAFont-" + hashlib.sha256(b).hexdigest() + ext)
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG) as reg:
-        label = ps + " (TrueType)"
+        label = ps + (" (OpenType)" if ext == ".otf" else " (TrueType)")
         try:
             winreg.QueryValueEx(reg, label)
         except FileNotFoundError:
@@ -152,7 +153,7 @@ def history():
             p = Path(value)
             if (
                 p.parent == root
-                and re.fullmatch(r"FindAFont-[a-f0-9]{64}\.ttf", p.name)
+                and re.fullmatch(r"FindAFont-[a-f0-9]{64}\.(?:ttf|otf)", p.name)
                 and p.is_file()
                 and not p.is_symlink()
             ):

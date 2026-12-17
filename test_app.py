@@ -110,3 +110,24 @@ class Checks(unittest.TestCase):
         finally:
             provider.undo(label)
         self.assertNotIn(label, provider.history())
+
+class SourcesTest(unittest.TestCase):
+    def test_priority(self):
+        import sources
+        with patch.object(provider, "catalog", return_value={"firasans": ("Fira Sans", "Regular")}):
+            opts = sources.index(sources.ALL, "", {"firasans"}, [])
+            self.assertEqual([v[0] for v in opts["firasans"]], ["Google Fonts", "Mozilla Fira"])
+            self.assertEqual(sources.index(["Adobe Source"], "", {"sourceserif4display"}, [])["sourceserif4display"][0][0], "Adobe Source")
+
+    def test_local(self):
+        import tempfile, sources
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "local.ttf"
+            file.write_bytes(sample())
+            opts = sources.index([sources.LOCAL], folder, {"crantestsample"}, [])
+            choice = opts["crantestsample"][0]
+            self.assertEqual(sources.acquire("CranTestSample", choice)[1], file.read_bytes())
+            file.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                sources.acquire("CranTestSample", choice)
