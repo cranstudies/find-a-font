@@ -1,0 +1,23 @@
+name: Publish verified Windows 0.5
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-05.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify and publish the tested binary
+        run: |
+          gh run download 50111891228 -n Find-a-Font-Windows
+          echo "f658254af5bd9a1fa3a1310d9259c1dae2ca7cd565b8df4bf422c3a36c120c86  Find-a-Font.exe" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          zip Find-a-Font-Windows.zip Find-a-Font.exe
+          sha256sum Find-a-Font-Windows.zip >> SHA256SUMS.txt
+          gh release create v0.5.0 Find-a-Font.exe Find-a-Font-Windows.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Find-a-Font Installer 0.5 for Windows" --notes "Download Find-a-Font.exe and double-click to open it on 64-bit Windows. Python is included. The ZIP contains the same executable. This build is unsigned. See SHA256SUMS.txt for checksums. Built by [CRAN](https://cranstudies.com/) for [Design-a-Sign Connection](https://designasignpsl.com/)."
