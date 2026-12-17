@@ -4,8 +4,8 @@ Find the fonts a design uses, see which ones are missing on your PC, and choose 
 
 ## [Download Find-a-Font.exe for Windows](https://github.com/cranstudies/find-a-font/releases/latest/download/Find-a-Font.exe)
 
-**Windows 64-bit · Version 0.5 · Free and open source**  
-Double-click the downloaded file to start. Python is included. You can keep the app on your desktop.
+**Windows 64-bit · Version 0.6 · Free and open source**  
+Double-click the downloaded file to start. Python is included. Keep the file on your desktop or pin the running app to your taskbar.
 
 The app is unsigned, so Windows may show an unknown publisher warning. The [release page](https://github.com/cranstudies/find-a-font/releases/latest) includes a ZIP alternative and the file checksum. The green **Code** button downloads the developer files.
 

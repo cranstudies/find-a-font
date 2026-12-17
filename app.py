@@ -1,4 +1,6 @@
 import sys, os, csv
+from pathlib import Path
+from PyQt5.QtGui import QIcon
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QFontDatabase
 from PyQt5.QtWidgets import (
@@ -68,7 +70,8 @@ class Window(QWidget):
             return w
 
         top = bar()
-        logo = QLabel(" Aa ")
+        logo = QLabel()
+        logo.setPixmap(self.windowIcon().pixmap(48, 48))
         logo.setObjectName("logo")
         top.addWidget(logo)
         title = QLabel(" Find-a-Font Installer")
@@ -149,11 +152,10 @@ class Window(QWidget):
         self.credit.setOpenExternalLinks(True)
         footer.addWidget(self.credit)
         footer.addStretch()
-        footer.addWidget(QLabel("0.5   /   WINDOWS PREVIEW"))
+        footer.addWidget(QLabel("0.6   /   WINDOWS PREVIEW"))
         self.setStyleSheet("""
   QWidget {background:#12151c;color:#d8dce6;font:14px "Segoe UI","DejaVu Sans"}
   #title {font-size:25px;font-weight:bold;color:#fafaff}
-  #logo {background:#a9f2ce;color:#11291f;font:bold 26px Georgia;border-radius:8px;padding:6px}
   #drop {border:1px dashed #627a81;border-radius:12px;background:#19232a}
   #drop QLabel {background:transparent}
   QPushButton {background:#29313e;border:1px solid #394350;padding:10px 15px;border-radius:7px;font-weight:bold}
@@ -499,12 +501,18 @@ class Window(QWidget):
 
 
 if __name__ == "__main__":
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("CRAN.FindAFont.Installer")
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("icon.ico"))))
     app.setStyle("Fusion")
     window = Window()
     window.show()
     if "--smoke-test" in sys.argv:
         app.processEvents()
+        if window.windowIcon().pixmap(32, 32).isNull():
+            sys.exit(4)
         from scan import read
         import psd_tools
         result = list(read(".svg", b'<svg><text font-family="Lato"/></svg>'))

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: ["**/*.md", ".github/workflows/release-05.yml"]
+    paths-ignore: ["**/*.md", "preview.png"]
 permissions:
   contents: read
 jobs:
@@ -21,3 +21,21 @@ jobs:
           name: Find-a-Font-Windows
           path: dist/Find-a-Font.exe
           if-no-files-found: error
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Find-a-Font-Windows
+      - name: Publish Windows 0.6
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          zip Find-a-Font-Windows.zip Find-a-Font.exe
+          sha256sum Find-a-Font.exe Find-a-Font-Windows.zip > SHA256SUMS.txt
+          gh release create v0.6.0 Find-a-Font.exe Find-a-Font-Windows.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Find-a-Font Installer 0.6 for Windows" --notes "The new F icon identifies Find-a-Font on your desktop, in the app, and on the Windows taskbar. Download Find-a-Font.exe for 64-bit Windows and double-click it to start. Python is included. The ZIP contains the same executable. This build is unsigned. Built by [CRAN](https://cranstudies.com/) for [Design-a-Sign Connection](https://designasignpsl.com/)."
