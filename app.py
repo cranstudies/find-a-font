@@ -18,7 +18,9 @@ from PyQt5.QtWidgets import (
     QMessageBox,
     QInputDialog,
 )
-import provider, sources
+import provider, sources, fontsearch
+from PyQt5.QtCore import QTimer, QStringListModel
+from PyQt5.QtWidgets import QCompleter, QLineEdit
 from PyQt5.QtCore import QSettings
 from PyQt5.QtWidgets import QDialog, QCheckBox, QDialogButtonBox
 from scan import scan, inventory, key, formats
@@ -93,10 +95,32 @@ class Window(QWidget):
         button(box, "Open folder", self.folder)
         button(box, "Choose files", self.files, True)
         layout.addWidget(drop)
+        self.directory = None
+        self.lookup_job = None
+        self.generation = 0
+        self.manual = []
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search fonts by name…")
+        self.search.setAccessibleName("Search fonts by name")
+        self.search.setMaxLength(120)
+        self.search.setClearButtonEnabled(True)
+        self.matches = QStringListModel(self)
+        self.complete = QCompleter(self.matches, self)
+        self.complete.setWidget(self.search)
+        self.complete.setCompletionMode(QCompleter.UnfilteredPopupCompletion)
+        self.complete.setMaxVisibleItems(8)
+        self.complete.popup().setStyleSheet("QListView {background:#202938;color:#edf4ff;border:1px solid #567481;font-size:15px} QListView::item {padding:7px} QListView::item:selected {background:#a9f2ce;color:#11231d}")
+        self.complete.activated[str].connect(self.add_font)
+        self.delay = QTimer(self)
+        self.delay.setSingleShot(True)
+        self.delay.timeout.connect(self.suggest)
+        self.search.textChanged.connect(self.typing)
+        layout.addWidget(self.search)
         self.file_strip = QWidget()
         strip = QHBoxLayout(self.file_strip)
         strip.setContentsMargins(0, 0, 0, 0)
-        strip.addWidget(QLabel("Viewing"))
+        self.viewing = QLabel("Viewing")
+        strip.addWidget(self.viewing)
         self.file_label = QLabel()
         self.file_label.setTextFormat(Qt.PlainText)
         self.file_label.setStyleSheet("color:#a9f2ce;font-weight:bold")
@@ -152,9 +176,11 @@ class Window(QWidget):
         self.credit.setOpenExternalLinks(True)
         footer.addWidget(self.credit)
         footer.addStretch()
-        footer.addWidget(QLabel("v0.7  ·  merry-christmas-mom!"))
+        footer.addWidget(QLabel("v0.8  ·  merry-christmas-mom!"))
         self.setStyleSheet("""
   QWidget {background:#12151c;color:#d8dce6;font:14px "Segoe UI","DejaVu Sans"}
+  QLineEdit {padding:10px 14px;border:1px solid #536274;border-radius:7px;background:#191e28;color:#fafaff;font-size:15px}
+  QLineEdit:focus {border-color:#a9f2ce}
   #title {font-size:25px;font-weight:bold;color:#fafaff}
   #drop {border:1px dashed #627a81;border-radius:12px;background:#19232a}
   #drop QLabel {background:transparent}
@@ -171,6 +197,75 @@ class Window(QWidget):
   QHeaderView::section {background:#242c39;color:#bdc9de;border:none;padding:10px;font-weight:bold}
   """)
         self.render()
+
+    def typing(self, text):
+        self.complete.popup().hide()
+        self.delay.stop()
+        if text.strip():
+            self.delay.start(100)
+        else:
+            self.hint.setText("Select a row for details. Double-click a source to change it.")
+
+    def suggest(self):
+        if self.busy or not self.search.text().strip() or not self.search.hasFocus():
+            return
+        if self.directory is None:
+            self.hint.setText("Reading installed fonts and available sources…")
+            if self.lookup_job:
+                return
+            enabled, folder = list(self.enabled), self.folder_path
+            self.lookup_generation = self.generation
+            self.lookup_job = Job(lambda: fontsearch.build(enabled, folder))
+            self.lookup_job.finishedWork.connect(self.index_ready)
+            self.lookup_job.start()
+            return
+        labels, _, _, notes = self.directory
+        choices = fontsearch.suggest(self.search.text(), labels)
+        self.matches.setStringList([labels[a][1] for a in choices])
+        if choices:
+            self.hint.setText("Choose a font with the arrow keys and Enter, or click a suggestion.")
+            self.complete.complete()
+            self.complete.popup().setCurrentIndex(self.complete.completionModel().index(0, 0))
+        else:
+            self.hint.setText(notes[0] if notes else "No close matches. Try a shorter name or check Font source settings.")
+
+    def index_ready(self, result):
+        self.lookup_job.wait()
+        self.lookup_job = None
+        if self.lookup_generation == self.generation:
+            if isinstance(result, Exception):
+                self.hint.setText("Font search unavailable — " + str(result))
+                return
+            self.directory = result
+        self.suggest()
+
+    def add_font(self, name):
+        if self.directory is None or not name:
+            return
+        labels, local, options, notes = self.directory
+        alias = key(name)
+        if alias not in labels or labels[alias][1] != name:
+            return
+        checked = {item.text() for item in self.selectable() if item.checkState() == Qt.Checked}
+        self.search.clear()
+        self.local = local
+        self.issues.extend(n for n in notes if n not in self.issues)
+        existing = next((n for n in self.names if key(n) == alias), None)
+        if existing is None:
+            self.manual.append(name)
+            self.rows[name] = set()
+            if alias in options:
+                self.cache[alias] = list(options[alias])
+            self.render()
+            for item in self.selectable():
+                if item.text() in checked:
+                    item.setCheckState(Qt.Checked)
+        self.table.selectRow(self.names.index(existing or name))
+
+    def refresh_results(self):
+        self.directory = None
+        self.generation += 1
+        self.start(self.paths, list(self.manual))
 
     def message(self, title, body, ask=False):
         box = QMessageBox(self)
@@ -203,7 +298,7 @@ class Window(QWidget):
             done(value)
 
     def closeEvent(self, e):
-        if self.busy:
+        if self.busy or self.lookup_job:
             e.ignore()
         else:
             e.accept()
@@ -267,7 +362,7 @@ class Window(QWidget):
             self.settings.setValue("fontFolder", self.folder_path)
             for src in sources.ALL:
                 self.settings.setValue("use/" + src, src in self.enabled)
-            self.start(self.paths)
+            self.refresh_results()
 
     def choose_source(self, row, col):
         name = self.names[row]
@@ -280,19 +375,24 @@ class Window(QWidget):
             choices.insert(0, choices.pop(labels.index(label)))
             self.render()
 
-    def start(self, paths):
-        if not paths:
+    def start(self, paths, manual=None):
+        manual = manual or []
+        self.search.clear()
+        if not paths and not manual:
             return
 
 
         def run():
             scanned = []
             rows, issues, count = scan(paths, scanned)
+            for name in manual:
+                rows.setdefault(name, set())
             local = inventory()
             cat = sources.index(self.enabled, self.folder_path, {key(n) for n in rows}, issues)
             return rows, issues, count, local, cat, scanned
 
         def done(result):
+            self.manual = manual
             self.paths = paths
             self.rows, self.issues, self.count, self.local, self.cache, self.scanned = result
             self.render()
@@ -315,6 +415,8 @@ class Window(QWidget):
         dialog.exec_()
 
     def clear_results(self):
+        self.search.clear()
+        self.manual = []
         self.table.clearSelection()
         self.paths = []
         self.scanned = []
@@ -349,7 +451,7 @@ class Window(QWidget):
                             self.cache[key(n)][0][0] if found else "Manual review"
                         )
                     ),
-                    str(len({p for p, k in self.rows[n]})),
+                    str(len({p for p, k in self.rows[n]})) if self.rows[n] else "—",
                 ]
             ):
                 item = QTableWidgetItem(v)
@@ -362,14 +464,18 @@ class Window(QWidget):
             self.summary.setText(
                 f"{self.count} file{'s' if self.count != 1 else ''}    /    {len(self.names)} faces    /    {missing} not found"
             )
-        self.file_strip.setVisible(bool(self.paths))
-        titles = [os.path.basename(p) or p for p in self.paths]
+        elif self.manual:
+            self.summary.setText(f"{len(self.names)} selected by name    /    {missing} not installed")
+        self.file_strip.setVisible(bool(self.paths or self.manual))
+        self.file_list.setVisible(bool(self.paths))
+        self.viewing.setText("Viewing" if self.paths else "Search")
+        titles = [os.path.basename(p) or p for p in self.paths] or self.manual
         label = "   •   ".join(titles[:2])
         if len(titles) > 2:
             label += f"   +{len(titles)-2} more"
         self.file_label.setText(self.file_label.fontMetrics().elidedText(label, Qt.ElideMiddle, 475))
         self.file_label.setToolTip("\n".join(self.paths[:20]))
-        self.clear_button.setEnabled(bool(self.paths))
+        self.clear_button.setEnabled(bool(self.paths or self.manual))
         self.notes.setVisible(bool(self.issues))
         self.notes.setText(f"Notes ({len(self.issues)})")
         self.table.blockSignals(False)
@@ -378,12 +484,12 @@ class Window(QWidget):
     def details(self):
         r = self.table.currentRow()
         if 0 <= r < len(self.names):
-            kinds = ", ".join(sorted({v for _, v in self.rows[self.names[r]]}))
+            kinds = ", ".join(sorted({v for _, v in self.rows[self.names[r]]})) or "Added by name"
             self.hint.setText(kinds + "   ·   Double-click Source to choose a provider")
 
     def showfiles(self, r):
         n = self.names[r]
-        self.message(n, "\n".join(k + "   " + p for p, k in sorted(self.rows[n])))
+        self.message(n, "\n".join(k + "   " + p for p, k in sorted(self.rows[n])) or "Added by name.")
 
     def selectable(self):
         items = [self.table.item(i, 0) for i in range(self.table.rowCount())]
@@ -470,7 +576,7 @@ class Window(QWidget):
                 "Installation results",
                 "\n".join(log) + "\n\nRestart design apps to refresh their fonts.",
             )
-            self.start(self.paths)
+            self.refresh_results()
 
         self.work("Checking and installing approved fonts…", run, done)
 
@@ -538,8 +644,8 @@ class Window(QWidget):
             status.setText("No fonts installed through Find-a-Font yet.")
         dialog.exec_()
         dialog.deleteLater()
-        if changed and self.paths:
-            self.start(self.paths)
+        if changed:
+            self.refresh_results()
 
 
 if __name__ == "__main__":
@@ -558,6 +664,14 @@ if __name__ == "__main__":
         from scan import read
         import psd_tools
         result = list(read(".svg", b'<svg><text font-family="Lato"/></svg>'))
+        window.directory = fontsearch.build([sources.GOOGLE], "")
+        labels = window.directory[0]
+        if "bungee" not in fontsearch.suggest("BunGee", labels) or "montserrat" not in fontsearch.suggest("Monsterrat", labels):
+            sys.exit(7)
+        window.add_font(labels["bungee"][1])
+        if len(window.names) != 1 or window.paths:
+            sys.exit(8)
+        window.clear_results()
         window.paths = ["sample.pdf"]
         window.count = 1
         window.rows = {"Bungee-Regular": {("sample.pdf", "Embedded")}}

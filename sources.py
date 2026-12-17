@@ -14,7 +14,7 @@ ALL = tuple(dict.fromkeys([GOOGLE, *(row[0] for row in releases), LOCAL]))
 def index(enabled, folder, wanted, notes):
     options = {}
     def add(alias, entry):
-        if alias in wanted:
+        if wanted is None or alias in wanted:
             options.setdefault(alias, []).append(entry)
 
     if GOOGLE in enabled:
@@ -48,7 +48,7 @@ def index(enabled, folder, wanted, notes):
                     continue
                 ps, aliases = next(faces(data))
                 if ps:
-                    for alias in aliases & wanted:
+                    for alias in (aliases if wanted is None else aliases & wanted):
                         add(alias, (LOCAL, ps, "Regular", str(p), hashlib.sha256(data).hexdigest()))
             except Exception as exc:
                 notes.append(f"{p} — {exc}")

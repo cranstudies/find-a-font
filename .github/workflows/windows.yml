@@ -23,7 +23,7 @@ jobs:
           if-no-files-found: error
   release:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release Windows 0.7.0')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release Windows 0.8.0')
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -31,11 +31,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Find-a-Font-Windows
-      - name: Publish Windows 0.7
+      - name: Publish Windows 0.8
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           zip Find-a-Font-Windows.zip Find-a-Font.exe
           sha256sum Find-a-Font.exe Find-a-Font-Windows.zip > SHA256SUMS.txt
-          gh release create v0.7.0 Find-a-Font.exe Find-a-Font-Windows.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Find-a-Font Installer 0.7 for Windows" --notes "Manage fonts installed through Find-a-Font in a dedicated table. Font source settings are now at the top of the window. CSV export has been removed. Download Find-a-Font.exe for 64-bit Windows and double-click it to start. Python is included. The ZIP contains the same executable. This build is unsigned. Built by [CRAN](https://cranstudies.com/) for [Design-a-Sign Connection](https://designasignpsl.com/)."
+          gh release create v0.8.0 Find-a-Font.exe Find-a-Font-Windows.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Find-a-Font Installer 0.8 for Windows" --notes "Search by font name without a document. Autocomplete suggests close spellings as you type. Select a suggestion to add it to the results, then check and approve any fonts you want to install. Download Find-a-Font.exe for 64-bit Windows and double-click it to start. Python is included. The ZIP contains the same executable. This build is unsigned. Built by [CRAN](https://cranstudies.com/) for [Design-a-Sign Connection](https://designasignpsl.com/)."

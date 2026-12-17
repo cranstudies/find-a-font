@@ -35,3 +35,37 @@ class InstalledFonts(unittest.TestCase):
         ):
             window.history()
         window.close()
+
+
+class FontSearch(unittest.TestCase):
+    def test_ranking(self):
+        import fontsearch
+        labels = {a: (a, a) for a in ("montserratbold", "montserrat", "montserratitalic", "abel")}
+        for query in ("montser", "Monsterrat", "Montserat", "MONTSERRAT"):
+            self.assertEqual(fontsearch.suggest(query, labels)[0], "montserrat")
+        self.assertEqual(fontsearch.suggest("montserrat-bold", labels)[0], "montserratbold")
+        self.assertEqual(fontsearch.suggest("zzzzzzzzz", labels), [])
+        self.assertEqual(fontsearch.suggest("", labels), [])
+
+    def test_search_preserves_scan(self):
+        from app import Qt
+        application = QApplication.instance() or QApplication([])
+        window = Window()
+        window.paths = ["example.svg"]
+        window.count = 1
+        window.rows = {"Abel": {("example.svg", "Declaration")}}
+        window.local = set()
+        window.cache = {"abel": [("Google Fonts", "Abel", "Regular", "", "")]}
+        window.render()
+        window.select()
+        window.directory = ({"bungee": ("bungee", "Bungee")}, set(),
+                            {"bungee": [("Google Fonts", "Bungee", "Regular", "", "")]}, [])
+        window.add_font("Bungee")
+        window.add_font("Bungee")
+        self.assertEqual(window.names, ["Abel", "Bungee"])
+        self.assertEqual(window.table.item(0, 0).checkState(), Qt.Checked)
+        self.assertEqual(window.table.item(1, 0).checkState(), Qt.Unchecked)
+        self.assertEqual(window.paths, ["example.svg"])
+        window.clear_results()
+        self.assertFalse(window.manual)
+        window.close()

@@ -30,7 +30,7 @@ def faces(b):
         yield n.getDebugName(6) or n.getDebugName(4), {key(x) for x in names if x}
 
 
-def inventory():
+def inventory(labels=None):
     roots = (
         [
             Path(os.environ["WINDIR"]) / "Fonts",
@@ -44,7 +44,9 @@ def inventory():
         for p in root.rglob("*"):
             if p.suffix.lower() in (".ttf", ".ttc", ".otf"):
                 try:
-                    for _, aliases in faces(p.read_bytes()):
+                    for ps, aliases in faces(p.read_bytes()):
+                        if labels is not None and ps:
+                            labels[key(ps)] = ps.replace("-", " ")
                         found.update(aliases)
                 except Exception:
                     continue
